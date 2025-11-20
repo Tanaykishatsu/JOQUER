@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI Chat — Metallic Gold Circuit with Electrons</title>
+<style>
+  :root{
+    --bg: #070708;           /* saturn black */
+    --panel: #0f1113;
+    --muted: #9aa0a6;
+    --gold-1: #e9c871;       /* primary metallic gold (brighter) */
+    --gold-2: #c9a84a;       /* base gold */
+    --gold-3: #9a7a2a;       /* darker tone */
+    --glass: rgba(255,255,255,0.02);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    color-scheme: dark;
+  }
+
+  html,body{height:100%; margin:0; background: radial-gradient(1200px 600px at 10% 10%, rgba(201,168,74,0.02), transparent 10%), linear-gradient(180deg,#050506 0%, var(--bg) 100%); -webkit-font-smoothing:antialiased;}
+  /* ---------- circuit background ---------- */
+  .circuit-bg { pointer-events: none; position: fixed; inset: 0; z-index: 0; overflow: hidden; background-color: transparent; }
+
+  .circuit-bg::before{
+    content:"";
+    position:absolute; inset:0;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(201,168,74,0.03) 0 1px, transparent 1px 40px),
+      repeating-linear-gradient(90deg, rgba(201,168,74,0.03) 0 1px, transparent 1px 40px);
+    opacity:0.18;
+    filter: blur(0.8px) drop-shadow(0 0 6px rgba(201,168,74,0.05));
+  }
+
+  .circuit-bg::after{
+    content:"";
+    position:absolute; inset:0;
+    background: linear-gradient(135deg, rgba(233,200,113,0.03), rgba(201,168,74,0.015) 40%, transparent 70%);
+    mix-blend-mode: overlay;
+  }
+
+  .traces { position:absolute; inset:0; z-index:0; transform: translateZ(0); }
+
+  .trace {
+    position:absolute;
+    background:
+      linear-gradient(90deg,
+        rgba(233,200,113,0.0) 0%,
+        rgba(233,200,113,0.14) 4%,
+        rgba(201,168,74,0.95) 45%,
+        rgba(201,168,74,0.85) 55%,
+        rgba(233,200,113,0.12) 96%,
+        rgba(233,200,113,0.0) 100%);
+    height:6px;
+    border-radius: 6px;
+    box-shadow: 0 6px 18px rgba(201,168,74,0.06), inset 0 0 10px rgba(255,230,160,0.06);
+    filter: drop-shadow(0 4px 14px rgba(201,168,74,0.06));
+    transform-origin: left top;
+    overflow: visible; /* allow electrons to move outside ends */
+  }
+
+  .trace.v {
+    width:6px;
+    height: var(--h,120px);
+    background:
+      linear-gradient(180deg,
+        rgba(233,200,113,0.0) 0%,
+        rgba(233,200,113,0.12) 4%,
+        rgba(201,168,74,0.95) 45%,
+        rgba(201,168,74,0.85) 55%,
+        rgba(233,200,113,0.12) 96%,
+        rgba(233,200,113,0.0) 100%);
+    border-radius:6px;
+  }
+
+  .node {
+    position:absolute;
+    width:12px; height:12px; border-radius:50%;
+    background: radial-gradient(circle at 35% 30%, var(--gold-1), var(--gold-2) 40%, var(--gold-3) 70%);
+    box-shadow: 0 8px 22px rgba(201,168,74,0.2), inset 0 -2px 6px rgba(0,0,0,0.35);
+    border: 1px solid rgba(255,255,255,0.06);
+    filter: saturate(1.05);
+  }
+
+  .pad {
+    position:absolute;
+    width:8px; height:8px; border-radius:2px;
+    background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
+    box-shadow: 0 6px 14px rgba(201,168,74,0.06), inset 0 -2px 4px rgba(0,0,0,0.35);
+  }
+
+  .node.pulse::after{
+    content:"";
+    position:absolute; inset:-6px;
+    border-radius:50%;
+    background: radial-gradient(circle, rgba(201,168,74,0.12), rgba(201,168,74,0.02) 30%, transparent 70%);
+    animation: nodePulse 2.6s ease-in-out infinite;
+  }
+  @keyframes nodePulse {
+    0% { transform: scale(0.9); opacity:0.5; }
+    50% { transform: scale(1.15); opacity:1; }
+    100% { transform: scale(0.9); opacity:0.5; }
+  }
+
+  .trace.slowMove { animation: traceFloat 14s linear infinite; }
+  @keyframes traceFloat {
+    0% { transform: translateY(0) rotate(var(--rot,0deg)); }
+    50% { transform: translateY(-6px) rotate(var(--rot,0deg)); }
+    100% { transform: translateY(0) rotate(var(--rot,0deg)); }
+  }
+
+  /* ---------------- electrons ---------------- */
+  /* electrons move along local X (left->right) inside trace.
+     for vertical traces we use .electron.v to animate top->bottom */
+  .electron {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff9d9 0%, var(--gold-1) 30%, var(--gold-2) 60%);
+    box-shadow: 0 8px 18px rgba(201,168,74,0.45), 0 0 10px rgba(255,220,140,0.18);
+    top: -1px; /* center vertically on the trace (trace height ~6px) */
+    left: -12px; /* start off-left */
+    z-index: 2;
+    transform: translateZ(0);
+  }
+
+  /* horizontal movement along trace local X */
+  @keyframes moveX {
+    0%   { left: -12px; opacity: 0; transform: scale(0.8); }
+    8%   { opacity: 1; transform: scale(1.0); }
+    50%  { left: calc(100% - 4px); opacity: 1; transform: scale(1.0); }
+    92%  { opacity: 1; transform: scale(0.9); }
+    100% { left: calc(100% + 18px); opacity: 0; transform: scale(0.7); }
+  }
+
+  /* vertical movement (top->bottom) inside vertical trace */
+  .electron.v { left: -1px; top: -12px; }
+  @keyframes moveY {
+    0%   { top: -12px; opacity: 0; transform: scale(0.8); }
+    8%   { opacity: 1; transform: scale(1.0); }
+    50%  { top: calc(100% - 4px); opacity: 1; transform: scale(1.0); }
+    92%  { opacity: 1; transform: scale(0.9); }
+    100% { top: calc(100% + 18px); opacity: 0; transform: scale(0.7); }
+  }
+
+  /* helper classes to control speed/delay */
+  .electron.slow  { animation: moveX 4.6s linear infinite; }
+  .electron.med   { animation: moveX 3.2s linear infinite; }
+  .electron.fast  { animation: moveX 2.0s linear infinite; }
+  .electron.v.slow { animation: moveY 4.6s linear infinite; }
+  .electron.v.med  { animation: moveY 3.2s linear infinite; }
+  .electron.v.fast { animation: moveY 2.0s linear infinite; }
+
+  /* allow per-electron delay */
+  .delay-0  { animation-delay: 0s; }
+  .delay-1  { animation-delay: 0.6s; }
+  .delay-2  { animation-delay: 1.2s; }
+  .delay-3  { animation-delay: 1.9s; }
+  .delay-4  { animation-delay: 2.6s; }
+
+  /* ensure traces and nodes are behind the UI card */
+  .traces, .trace, .node, .pad { mix-blend-mode: screen; }
+
+  /* ---------- main UI ---------- */
+  .wrap{max-width:980px; margin:28px auto; padding:28px; box-sizing:border-box; position:relative; z-index:3;}
+  .card{
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:14px; padding:18px; box-shadow: 0 18px 60px rgba(0,0,0,0.65), 0 8px 28px rgba(201,168,74,0.06);
+    border:1px solid rgba(255,255,255,0.03);
+    display:flex; flex-direction:column; gap:12px; position:relative; overflow:visible;
+  }
+
+  header{display:flex; align-items:center; gap:12px;}
+  .title { display:flex; flex-direction:column; gap:2px; }
+  .title h1{margin:0; font-size:18px; color:var(--gold-2); letter-spacing:0.2px;}
+  .title p{margin:0; font-size:12px; color:var(--muted);}
+
+  .chat{ background: rgba(15,17,19,0.85); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; border:1px solid rgba(255,255,255,0.02); }
+
+  #messages{ padding:18px; height:520px; overflow:auto; display:flex; flex-direction:column; gap:12px; }
+
+  .bubble{ max-width:78%; padding:12px 14px; border-radius:12px; white-space:pre-wrap; font-size:14px; line-height:1.4; box-shadow: 0 2px 12px rgba(0,0,0,0.6); }
+  .bubble.user{ margin-left:auto; background: linear-gradient(180deg,var(--gold-1),var(--gold-2)); color:#061009; border-bottom-right-radius:4px; text-align:left; }
+  .bubble.bot{ margin-right:auto; background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); color:#e6e8ea; border-bottom-left-radius:4px; border:1px solid rgba(255,255,255,0.02); }
+
+  .meta-row{ display:flex; gap:8px; align-items:center; font-size:12px; color:var(--muted); padding:10px 18px; background: rgba(255,255,255,0.01); }
+  .meta-row code{ background:transparent; padding:2px 6px; border-radius:6px; color:var(--gold-2); border:1px solid rgba(201,168,74,0.12); }
+
+  .composer{ display:flex; gap:12px; align-items:flex-end; padding:14px; border-top:1px solid rgba(255,255,255,0.02); }
+  textarea{ flex:1; min-height:56px; max-height:160px; resize:vertical; padding:12px; border-radius:10px; border:1px solid rgba(255,255,255,0.03); background:transparent; color:#e8eaec; font-size:14px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.02); }
+
+  .controls{ display:flex; gap:8px; align-items:center; }
+  button.send{ background: linear-gradient(180deg,var(--gold-2),var(--gold-3)); color:#07110a; border:none; padding:10px 16px; border-radius:10px; font-weight:600; cursor:pointer; box-shadow: 0 6px 18px rgba(201,168,74,0.12); }
+  button.send:disabled{ opacity:0.6; cursor:default; filter:grayscale(20%); }
+
+  .log{ margin-top:10px; font-family:monospace; font-size:12px; color:#d6d6d6; background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005)); padding:10px; border-radius:8px; border:1px dashed rgba(255,255,255,0.02); max-height:120px; overflow:auto; }
+
+  /* corner wireframes */
+  .corner-frame { position: fixed; width: 120px; height: 120px; pointer-events: none; border: 1.8px solid var(--gold-2); opacity: 0.14; z-index:2; filter: drop-shadow(0 0 10px rgba(201,168,74,0.28)); backdrop-filter: blur(2px); }
+  .corner-tl { top: 20px; left: 20px; border-right: none; border-bottom: none; border-radius: 12px 0 0 0; }
+  .corner-tr { top: 20px; right: 20px; border-left: none; border-bottom: none; border-radius: 0 12px 0 0; }
+  .corner-bl { bottom: 20px; left: 20px; border-right: none; border-top: none; border-radius: 0 0 0 12px; }
+  .corner-br { bottom: 20px; right: 20px; border-left: none; border-top: none; border-radius: 0 0 12px 0; }
+
+  @media (max-width:900px){
+    .wrap{padding:18px;}
+    #messages{height:56vh;}
+    .corner-frame{width:86px;height:86px;}
+  }
+</style>
+</head>
+<body>
+  <!-- circuit background -->
+  <div class="circuit-bg" aria-hidden="true">
+    <div class="traces" aria-hidden="true">
+      <!-- horizontal traces -->
+      <div class="trace slowMove" style="left:60px; top:60px; width:520px; --rot:0deg;">
+        <!-- electrons inside the trace -->
+        <div class="electron med delay-0"></div>
+        <div class="electron slow delay-2"></div>
+      </div>
+
+      <!-- small vertical connector -->
+      <div class="trace" style="left:580px; top:60px; width:48px; transform: rotate(90deg);">
+        <div class="electron fast delay-1"></div>
+      </div>
+
+      <!-- vertical trace (explicit .v class) -->
+      <div class="trace v" style="left:628px; top:120px; --h:220px;">
+        <div class="electron v med delay-1"></div>
+        <div class="electron v slow delay-3"></div>
+      </div>
+
+      <!-- longer horizontal -->
+      <div class="trace" style="left:628px; top:340px; width:260px; --rot:0deg;">
+        <div class="electron fast delay-2"></div>
+        <div class="electron med delay-4"></div>
+      </div>
+
+      <div class="trace" style="left:220px; top:220px; width:320px; --rot:0deg;" >
+        <div class="electron slow delay-1"></div>
+      </div>
+
+      <div class="trace v slowMove" style="left:220px; top:220px; --h:140px;">
+        <div class="electron v med delay-0"></div>
+      </div>
+
+      <div class="trace" style="left:120px; top:420px; width:420px;">
+        <div class="electron med delay-0"></div>
+        <div class="electron fast delay-2"></div>
+      </div>
+
+      <div class="trace v" style="left:540px; top:420px; --h:80px;">
+        <div class="electron v slow delay-3"></div>
+      </div>
+
+      <!-- nodes -->
+      <div class="node pulse" style="left:60px; top:54px;"></div>
+      <div class="node" style="left:580px; top:54px;"></div>
+      <div class="node pulse" style="left:628px; top:114px;"></div>
+      <div class="node" style="left:840px; top:340px;"></div>
+      <div class="node" style="left:340px; top:220px;"></div>
+      <div class="node pulse" style="left:120px; top:420px;"></div>
+      <div class="pad" style="left:500px; top:125px;"></div>
+      <div class="pad" style="left:700px; top:360px;"></div>
+
+      <!-- diagonal traces with electrons follow rotation -->
+      <div class="trace" style="left:40px; top:80px; width:160px; transform: rotate(18deg);">
+        <div class="electron med delay-1"></div>
+      </div>
+      <div class="trace" style="left:740px; top:200px; width:260px; transform: rotate(-28deg);">
+        <div class="electron med delay-2"></div>
+        <div class="electron slow delay-4"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- corner frames -->
+  <div class="corner-frame corner-tl" aria-hidden="true"></div>
+  <div class="corner-frame corner-tr" aria-hidden="true"></div>
+  <div class="corner-frame corner-bl" aria-hidden="true"></div>
+  <div class="corner-frame corner-br" aria-hidden="true"></div>
+
+  <div class="wrap">
+    <div class="card" role="main" aria-labelledby="title">
+      <header>
+        <div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--gold-1),var(--gold-2));display:flex;align-items:center;justify-content:center;color:#061009;font-weight:700;box-shadow:0 8px 20px rgba(201,168,74,0.08);">
+          AI
+        </div>
+        <div class="title">
+          <h1 id="title">AI Chat</h1>
+          <p>Local demo — metallic gold • saturn black</p>
+        </div>
+      </header>
+
+      <div class="chat" role="region" aria-label="Conversation">
+        <div id="messages" aria-live="polite" aria-atomic="false"></div>
+
+        <div class="meta-row" role="note">
+          <div>Backend: <code>/chat</code> (POST)</div>
+          <div style="margin-left:auto" id="status" class="status-bubble">Idle</div>
+        </div>
+
+        <form id="chatForm" class="composer" onsubmit="return false;">
+          <textarea id="input" name="input" placeholder="Ask anything — e.g. 'Explain quicksort in simple words'"></textarea>
+
+          <div class="controls">
+            <button id="sendBtn" class="send" type="submit" title="Send (Enter)">Send</button>
+          </div>
+        </form>
+
+        <div id="log" class="log" aria-hidden="false">Debug log: no activity yet.</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const messagesEl = document.getElementById('messages');
+  const inputEl = document.getElementById('input');
+  const form = document.getElementById('chatForm');
+  const sendBtn = document.getElementById('sendBtn');
+  const statusEl = document.getElementById('status');
+  const logEl = document.getElementById('log');
+
+  function dbg(msg){
+    const ts = new Date().toLocaleTimeString();
+    logEl.textContent = (logEl.textContent ? logEl.textContent + "\n" : "") + `[${ts}] ${msg}`;
+    logEl.scrollTop = logEl.scrollHeight;
+    console.log(msg);
+  }
+
+  function appendMessage(text, cls){
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble ' + cls;
+    const content = document.createElement('div');
+    content.textContent = text;
+    bubble.appendChild(content);
+    const stamp = document.createElement('div');
+    stamp.style.fontSize = '11px';
+    stamp.style.opacity = '0.5';
+    stamp.style.marginTop = '8px';
+    stamp.textContent = new Date().toLocaleTimeString();
+    bubble.appendChild(stamp);
+    messagesEl.appendChild(bubble);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return bubble;
+  }
+
+  async function sendMessage(){
+    const text = inputEl.value.trim();
+    if(!text) { dbg('No text to send.'); return; }
+
+    appendMessage(text, 'user');
+    inputEl.value = '';
+    sendBtn.disabled = true;
+    statusEl.textContent = 'Sending...';
+    dbg('Sending: ' + text);
+    const botBubble = appendMessage('…', 'bot');
+
+    try {
+      const resp = await fetch('/chat', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ message: text })
+      });
+
+      dbg('HTTP ' + resp.status + ' returned');
+
+      const contentType = resp.headers.get('content-type') || '';
+      let data = null;
+
+      if(contentType.includes('application/json')){
+        data = await resp.json();
+      } else {
+        data = { reply: await resp.text() };
+      }
+
+      if(!resp.ok){
+        const err = data.error || JSON.stringify(data);
+        const fallback = data.fallback_reply || null;
+        botBubble.firstChild.textContent = `Error: ${err}`;
+        if(fallback){
+          const fallbackNode = document.createElement('div');
+          fallbackNode.style.marginTop = '8px';
+          fallbackNode.style.opacity = '0.95';
+          fallbackNode.style.fontWeight = '600';
+          fallbackNode.style.color = '#ffdca0';
+          fallbackNode.textContent = `Fallback: ${fallback}`;
+          botBubble.appendChild(fallbackNode);
+        }
+        dbg('Server JSON error: ' + JSON.stringify(data));
+        statusEl.textContent = 'Server error';
+      } else {
+        const reply = data.reply || data.choices?.[0]?.message?.content || String(data);
+        botBubble.firstChild.textContent = reply;
+        dbg('Reply: ' + reply);
+        statusEl.textContent = 'Received';
+      }
+    } catch(err) {
+      botBubble.firstChild.textContent = 'Network error: ' + (err.message || err);
+      dbg('Network/fetch exception: ' + err);
+      statusEl.textContent = 'Network error';
+    } finally {
+      sendBtn.disabled = false;
+    }
+  }
+
+  inputEl.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter' && !e.shiftKey){
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendMessage();
+  });
+
+  window.addEventListener('load', () => {
+    inputEl.focus();
+    dbg('Page loaded.');
+  });
+</script>
+</body>
+</html>
